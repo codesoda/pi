@@ -12,6 +12,48 @@ cd ~/projects/pi
 
 If either path exists, the installer stops before linking anything. Compare existing directories with `diff -ru ~/.pi/agent/prompts prompts` and `diff -ru ~/.pi/agent/agents agents`. Save any changes you want to share, then run `./install.sh --backup`. It moves existing paths to the printed backup directory under `~/.pi` before linking. It does not merge files. To undo, unlink only the installed symlinks and move the saved directories back.
 
+## Pi extensions
+
+`install.sh` does not install extensions. Run `pi list` to compare installed packages with the list below. To add a package, use `pi install` followed by its source. For example, the shared agents use `pi install git:github.com/codesoda/pi-subagents@v0.10.4-launch-context`.
+
+### Git sources
+
+- `git:github.com/codesoda/pi-dynamic-workflows@main`
+- `git:github.com/codesoda/pi-event-monitor@feat/command-pre-approval`
+- `git:github.com/codesoda/pi-fast-mode`
+- `git:github.com/codesoda/pi-graft@fix/retrieval-as-message`
+- `git:github.com/codesoda/pi-openai-server-compaction`
+- `git:github.com/codesoda/pi-rpc-cache-miss`
+- `git:github.com/codesoda/pi-subagents@v0.10.4-launch-context`
+- `git:github.com/codesoda/SoL-Pi`
+- `git:github.com/arpagon/pi-rewind`
+- `git:github.com/ghoseb/pi-askuserquestion`
+
+### npm sources
+
+- `npm:@porche/pi-usage`
+- `npm:pi-agent-browser-native`
+- `npm:pi-autoname`
+- `npm:pi-autoresearch`
+- `npm:pi-btw`
+- `npm:pi-claude-oauth-adapter`
+- `npm:pi-codex-image-gen`
+- `npm:pi-goal`
+- `npm:pi-subdir-context`
+- `npm:pi-updater`
+- `npm:pi-web-access`
+
+### Local extension
+
+[aislop.ts](extensions/aislop.ts) adds Aislop feedback after successful edits and writes. Install the `aislop` CLI separately and make sure it is on your `PATH`, or set `AISLOP_BIN` to its executable path.
+
+To install the extension from the repository root, run these commands and restart Pi. The copy skips any existing file.
+
+```sh
+mkdir -p ~/.pi/agent/extensions
+cp -n extensions/aislop.ts ~/.pi/agent/extensions/
+```
+
 ## Sync
 
 From `~/projects/pi`, run `git pull --ff-only` before editing. Edits through either Pi path change this checkout. Review `git status` and `git diff`, then add the intended files, commit and push. On the other machine, run `git pull --ff-only`. Use `/reload` for prompt templates and restart Pi if agent definitions changed. If branches diverge, reconcile the commits instead of forcing a push.
