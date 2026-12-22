@@ -1,6 +1,6 @@
-# Shared Pi prompts and agents
+# Shared Pi prompts, agents and model config
 
-Keep one checkout per machine. The installer links `~/.pi/agent/prompts` and `~/.pi/agent/agents` to the matching directories here. Leave the checkout in place. Settings, logins, sessions, skills and extensions stay local.
+Keep one checkout per machine. The installer links `prompts`, `agents` and `models.json` under `~/.pi/agent` to the matching paths here. Leave the checkout in place. Settings, logins, sessions, skills and extensions stay local.
 
 ## Install on macOS or Linux
 
@@ -10,7 +10,7 @@ cd ~/projects/pi
 ./install.sh
 ```
 
-If either path exists, the installer stops before linking anything. Compare existing directories with `diff -ru ~/.pi/agent/prompts prompts` and `diff -ru ~/.pi/agent/agents agents`. Save any changes you want to share, then run `./install.sh --backup`. It moves existing paths to the printed backup directory under `~/.pi` before linking. It does not merge files. To undo, unlink only the installed symlinks and move the saved directories back.
+If any of these paths exists and is not already linked here, the installer stops before linking anything. Compare existing paths with `diff -ru ~/.pi/agent/prompts prompts`, `diff -ru ~/.pi/agent/agents agents` and `diff -u ~/.pi/agent/models.json models.json`. Save any changes you want to share, then run `./install.sh --backup`. It moves existing paths to the printed backup directory under `~/.pi` before linking. It does not merge files. To undo, unlink only the installed symlinks and move the saved paths back.
 
 ## Pi extensions
 
@@ -56,6 +56,8 @@ cp -n extensions/aislop.ts ~/.pi/agent/extensions/
 
 ## Sync
 
-From `~/projects/pi`, run `git pull --ff-only` before editing. Edits through either Pi path change this checkout. Review `git status` and `git diff`, then add the intended files, commit and push. On the other machine, run `git pull --ff-only`. Use `/reload` for prompt templates and restart Pi if agent definitions changed. If branches diverge, reconcile the commits instead of forcing a push.
+From `~/projects/pi`, run `git pull --ff-only` before editing. Edits through any linked Pi path change this checkout. Review `git status` and `git diff`, then add the intended files, commit and push. On the other machine, run `git pull --ff-only`. Use `/reload` for prompt templates, open `/model` to reload `models.json`, and restart Pi if agent definitions changed. If branches diverge, reconcile the commits instead of forcing a push.
+
+`models.json` caps large-context Anthropic models at 360K tokens. A new model needs its own entry under `modelOverrides`. Never put API keys in this file; use `/login` or environment variables.
 
 Agent definitions require a compatible subagent extension and access to the configured models. `dep-auditor` and `markdown-inspector` expect `dependa-audit` and `markdown-navigation` respectively under `~/.agents/skills/`. Install those skills separately.

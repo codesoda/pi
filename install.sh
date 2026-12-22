@@ -4,10 +4,11 @@ repo=$(cd "$(dirname "$0")" && pwd -P)
 base=${HOME:?}/.pi/agent
 mkdir -p "$base"
 backup=''
-for name in prompts agents; do
+names='prompts agents models.json'
+for name in $names; do
   target=$base/$name
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$repo/$name" ]; then continue; fi
-  if [ ! -d "$repo/$name" ] || [ "$target" -ef "$repo/$name" ]; then
+  if [ ! -e "$repo/$name" ] || [ "$target" -ef "$repo/$name" ]; then
     echo "Check source and destination for $name" >&2
     exit 1
   fi
@@ -18,7 +19,7 @@ for name in prompts agents; do
     fi
   fi
 done
-for name in prompts agents; do
+for name in $names; do
   target=$base/$name
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$repo/$name" ]; then continue; fi
   if [ -e "$target" ] || [ -L "$target" ]; then

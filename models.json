@@ -1,0 +1,53 @@
+{
+  "providers": {
+    "anthropic": {
+      "compat": {
+        "supportsMessageThreads": false
+      },
+      "modelOverrides": {
+        "claude-sonnet-5-5": {
+          "contextWindow": 360000
+        },
+        "claude-sonnet-5-6": {
+          "contextWindow": 360000
+        },
+        "claude-opus-5-5": {
+          "contextWindow": 360000
+        },
+        "claude-opus-5-6": {
+          "contextWindow": 360000
+        },
+        "claude-fable-5": {
+          "contextWindow": 360000
+        },
+        "claude-fable-5-1": {
+          "contextWindow": 360000
+        },
+        "claude-fable-5-2": {
+          "contextWindow": 360000
+        },
+        "claude-opus-5": {
+          "contextWindow": 360000
+        },
+        "claude-sonnet-5": {
+          "contextWindow": 360000
+        },
+        "claude-haiku-5-5": {
+          "contextWindow": 360000
+        },
+        "claude-opus-4-8": {
+          "contextWindow": 360000
+        },
+        "claude-opus-4-7": {
+          "contextWindow": 360000
+        },
+        "claude-opus-4-6": {
+          "contextWindow": 360000
+        },
+        "claude-sonnet-4-6": {
+          "contextWindow": 360000
+        }
+      }
+    }
+  }
+}
