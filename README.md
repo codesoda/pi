@@ -10,7 +10,9 @@ cd ~/projects/pi
 ./install.sh
 ```
 
-If any of these paths exists and is not already linked here, the installer stops before linking anything. Compare existing paths with `diff -ru ~/.pi/agent/prompts prompts`, `diff -ru ~/.pi/agent/agents agents` and `diff -u ~/.pi/agent/models.json models.json`. Save any changes you want to share, then run `./install.sh --backup`. It moves existing paths to the printed backup directory under `~/.pi` before linking. It does not merge files. To undo, unlink only the installed symlinks and move the saved paths back.
+If any of these paths already exists, the installer compares each file with this checkout and with the pushed history of `origin/main`, as of the last fetch. If every file matches the checkout or an earlier pushed version, it links the path without asking. If any file has unpushed changes, it lists those files and stops before linking anything. Save any changes you want to share, then run `./install.sh --backup` to link anyway.
+
+In both cases it first moves existing paths to the printed backup directory under `~/.pi`. It does not merge files. To undo, unlink only the installed symlinks and move the saved paths back.
 
 ## Pi extensions
 
