@@ -123,9 +123,9 @@ take_lock() {
 }
 
 wait_for_change() {
-  local interval=60 settle=60 max=14400 failures=0 first=1 batch name all=comments,failures,passes,conflicts,commits,base
+  local interval=60 settle=60 max=14400 failures=0 first=1 batch name target='' all=comments,failures,passes,conflicts,commits,base
   only=$all
-  while [[ ${1:-} == --* ]]; do
+  while [ $# -gt 0 ]; do
     case $1 in
       --only)
         only=${2:-}
@@ -134,12 +134,15 @@ wait_for_change() {
       --interval|--settle|--max-wait)
         [[ ${2:-} =~ ^[0-9]+$ ]] || usage
         case $1 in --interval) interval=$2 ;; --settle) settle=$2 ;; *) max=$2 ;; esac ;;
-      *) usage ;;
+      -*) usage ;;
+      *)
+        [ -z "$target" ] || usage
+        target=$1; shift; continue ;;
     esac
     shift 2
   done
-  [ $# -eq 1 ] || usage
-  set_pr "$1"
+  [ -n "$target" ] || usage
+  set_pr "$target"
   lock=''; tmp=$(mktemp -d); trap finish EXIT; trap 'exit 143' TERM INT HUP
   : > "$tmp/look"
   take_lock

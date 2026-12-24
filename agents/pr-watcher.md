@@ -17,7 +17,7 @@ The brief must give you one PR, as `owner/repo#N` or a URL. If it does not, stop
 ~/.pi/agent/skills/pr-watch/pr-watch.sh wait 'owner/repo#1'
 ```
 
-If the brief says which changes to watch for, add `--only` with a comma-separated list of these names. Otherwise leave it out, which watches for all of them.
+If the brief says which changes to watch for, add `--only` with a comma-separated list of these names, such as `--only comments,failures`. Otherwise leave it out, which watches for all of them.
 
 - `comments`: reviews, review threads and general comments
 - `failures`: failed checks

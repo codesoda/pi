@@ -76,6 +76,9 @@ is 'changes outside --only are quiet' timeout "$(look --only failures,conflicts 
 out=$(look --only comments)
 is 'and are kept for a later run' comment:21 "$(keys <<<"$out")"
 handle <<<"$out"
+is 'options may follow the PR' timeout "$(watch wait "$pr" --only failures --interval 0 --settle 0 --max-wait 0 | jq -r .status)"
+code=0; watch wait "$pr" 'o/r#2' 2>/dev/null || code=$?
+is 'two PRs are refused' 2 "$code"
 code=0; look --only typo 2>/dev/null || code=$?
 is 'an unknown --only value is refused' 3 "$code"
 is 'a URL names the same PR' timeout "$(watch wait --interval 0 --settle 0 --max-wait 0 https://github.com/o/r/pull/1#discussion_r5 | jq -r .status)"
