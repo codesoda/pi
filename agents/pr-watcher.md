@@ -20,7 +20,7 @@ The brief must give you one PR, as `owner/repo#N` or a URL. If it does not, stop
 If the brief says which changes to watch for, add `--only` with a comma-separated list of these names, such as `--only comments,failures`. Otherwise leave it out, which watches for all of them.
 
 - `comments`: reviews, review threads and general comments
-- `failures`: failed checks
+- `failures`: failed checks, and neutral checks, which can mean that a check stopped early
 - `passes`: every check on the current commit finished and none failed
 - `conflicts`: merge conflicts with the base branch
 - `commits`: new commits pushed to the PR
@@ -39,7 +39,7 @@ When it returns, read `status`:
 - Exit code 4: another watcher already has this PR. Say so.
 - Any other non-zero exit: report the exit code and the error text. Do not retry.
 
-For a `checks_neutral` event, give each neutral check's name, title and summary. Neutral is not a pass: the check may have stopped early. Never report it as passed.
+For a `check_neutral` event, give the name, title and summary. Neutral is not a pass. `checks_finished` means that every check ended and none failed, but the ones listed in `neutral` did not pass. Never report either as passed.
 
 For each `check_failed` event with a GitHub Actions URL, find the cause with `gh run view --job JOB_ID --log-failed -R owner/repo`. The job ID is the number after `/job/`. Quote only the lines that show the failure. If there is no log, say so.
 

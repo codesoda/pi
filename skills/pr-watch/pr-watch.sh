@@ -1,7 +1,7 @@
 #!/bin/bash
 # Waits for unhandled changes on one GitHub pull request. Never writes to GitHub.
 # Each change has a stable key. Handled keys go in an append-only file for the PR,
-# so a change is reported until someone acknowledges it.
+# so a change is reported until someone acknowledges it or it is undone on GitHub.
 set -euo pipefail
 
 state=${PR_WATCH_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/pr-watch}
@@ -74,11 +74,15 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
      (if $now.conflict then {key: "conflict:\(.baseRefName):\(.headRefOid)\(nth($now.conflict_n))", type: "merge_conflict", base: .baseRefName, old: false} else empty end),
      ($checks[] | select(.done and (.result | failed))
       | {key: "check:\(.id):\(.result)", type: "check_failed", name, result, url, old: false}),
+     # Neutral can mean that a check gave up, so it is not a pass. Bots retry, so
+     # report each outcome once per commit and do not wait for the other checks.
+     ($checks[] | select(.result == "NEUTRAL")
+      | {key: "neutral:\($p.headRefOid):\(.name):\(.title)" | gsub("\\s+"; " "), type: "check_neutral", name, title, summary, url, old: false}),
      (if ($unread | not) and ($checks | length) > 0 and all($checks[]; .done and (.result | failed | not))
-      then {key: "checks:\($p.headRefOid):\([$checks[].id] | sort | join(","))", names: [$checks[].name], old: true}
-        # Neutral can mean that a check gave up, so it is not a pass.
-        + ([$checks[] | select(.result == "NEUTRAL") | {name, title, summary, url}]
-          | if length > 0 then {type: "checks_neutral", neutral: ., old: false} else {type: "checks_passed"} end) else empty end),
+      then [$checks[] | select(.result == "NEUTRAL").name] as $neutral
+        | {key: "checks:\($p.headRefOid):\([$checks[] | select(.result != "NEUTRAL").id] | sort | join(","))", names: [$checks[].name], old: true}
+        | if $neutral == [] then .type = "checks_passed" else .key += ":neutral" | .type = "checks_finished" | .neutral = $neutral end
+      else empty end),
      (.reviews.nodes[] | select(.state != "PENDING") | select((.body // "") != "" or .state != "COMMENTED")
       | {key: key("review"), type: "review", id: .databaseId, author: .author.login, state, url, body,
          old: (.author.login == $me or .commit.oid != $p.headRefOid)}),
@@ -93,7 +97,8 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
 # The --only group of an event. Merged and closed have none, so they always pass.
 # shellcheck disable=SC2016
 groups='{review: "comments", comment: "comments", thread_comment: "comments", check_failed: "failures",
-  checks_passed: "passes", checks_neutral: "passes", merge_conflict: "conflicts", new_commit: "commits", base_branch: "base"}'
+  check_neutral: "failures",
+  checks_passed: "passes", checks_finished: "passes", merge_conflict: "conflicts", new_commit: "commits", base_branch: "base"}'
 
 set_pr() { # sets owner, repo, number, pr, seen
   [[ $1 =~ ^(https://github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(#|/pull/)([0-9]+)([/?#].*)?$ ]] ||

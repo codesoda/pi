@@ -42,12 +42,12 @@ The first look at a PR reports open threads whose last comment is not from your 
    ```
 
    Use `comment:ID` for a general comment. Recording matters because you often share a GitHub account with the user. Do not filter by author, or you will miss the user's own comments.
-6. When every event in the report is handled or listed for the user, run `~/.pi/agent/skills/pr-watch/pr-watch.sh ack BATCH`. Until then the next run reports it again, so a crash loses nothing.
+6. When every event in the report is handled or listed for the user, run `~/.pi/agent/skills/pr-watch/pr-watch.sh ack BATCH`. Until then the next run reports it again, so a crash does not lose it. A change that was undone on GitHub first, such as a conflict that is gone, is not repeated.
 7. Launch a new watcher for the PR, then tell the user in a few lines what came in and what you did.
 
 Do not resolve threads or merge unless the user has said so.
 
-A `checks_neutral` event is not a pass. Read each check's title and summary. If a review did not finish, do not call the PR reviewed.
+A `check_neutral` or `checks_finished` event is not a pass. Read the title and summary of each neutral check. If a review did not finish, do not call the PR reviewed.
 
 ## Stop
 
