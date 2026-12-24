@@ -89,8 +89,9 @@ if [[ -e "$config" || -L "$config" ]]; then
         exit 1
     fi
     # Ignore the status of the last command: a false condition there is not an error.
+    # -n does not run shopt, so allow extglob patterns that the config may enable.
     # shellcheck source=/dev/null
-    if "$BASH" -n "$config"; then . "$config"; else config_ok=false; fi
+    if "$BASH" -O extglob -n "$config"; then . "$config"; else config_ok=false; fi
     if ! $config_ok; then
         printf 'Invalid config: %s\n' "$config" >&2
         exit 1
@@ -143,11 +144,16 @@ case "$os" in
     *) device() { stat -c '%d' "$1"; } ;;
 esac
 
-# Fail closed: if ps fails, assume that a build is running.
+# Fail closed: without a process list, assume that a build is running. Match in Bash,
+# so that no other command or temporary file can fail and look like "no build".
 rust_build_running() {
-    local processes
+    local LC_ALL=C processes name
     processes=$(ps -A -o comm=) || return 0
-    awk -F / '$NF ~ /^(cargo|rustc|rustdoc)$/ {found=1} END {exit !found}' <<< "$processes"
+    [[ -n "$processes" ]] || return 0
+    for name in cargo rustc rustdoc; do
+        case $'\n'"$processes"$'\n' in *[/$'\n']"$name"$'\n'*) return 0 ;; esac
+    done
+    return 1
 }
 
 record_repo_marker() {
@@ -162,9 +168,19 @@ record_repo_marker() {
 
 consider() {
     local dir=$1 path=$2 canonical root_dev path_dev kb action
+    # The scan does not enter target, so check here that its contents are visible.
+    if [[ -d "${path%/*}" && ! -x "${path%/*}" ]]; then
+        printf 'Cannot access; skipped: %s\n' "${path%/*}" >&2
+        rc=1
+        return
+    fi
     [[ -d "$path" ]] || return 0
-    if [[ -L "$path" ]] || ! canonical=$(physical_dir "$path") ||
-       [[ "${canonical%/}" != "$path" ]]; then
+    if [[ ! -L "$path" ]] && ! canonical=$(physical_dir "$path"); then
+        printf 'Cannot access; skipped: %s\n' "$path" >&2
+        rc=1
+        return
+    fi
+    if [[ -L "$path" || "${canonical%/}" != "$path" ]]; then
         printf 'Skipped symlink: %s\n' "$path" >&2
         return 0
     fi
@@ -328,8 +344,10 @@ report_branches() {
     fi
     rows=$(repo_git for-each-ref --format='%(refname:short)%09%(objectname)%09%(upstream:track)' refs/heads/) || return 1
     [[ -n "$rows" ]] || return 0
-    # One walk for all branches. It lists every commit that no cached remote ref contains.
-    local_only=$(repo_git rev-list --branches --not --remotes) || return 1
+    # One walk for all branches. Keep only the tips that no cached remote ref contains,
+    # because a repository without remote refs lists its whole history here.
+    local_only=$(repo_git rev-list --branches --not --remotes |
+        awk -F '\t' 'NR == FNR {tips[$2]; next} $1 in tips' <(printf '%s\n' "$rows") -) || return 1
     while IFS=$'\t' read -r branch oid track; do
         [[ -n "$oid" ]] || continue
         if [[ "$track" == '[gone]' ]]; then printf '    Upstream missing locally: %s\n' "$branch"; fi

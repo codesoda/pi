@@ -109,6 +109,8 @@ contains "$(cd "$named" && "$script")" "$named/target/debug"
 # A false condition on the last config line is not an error. A bad call or bad syntax is.
 printf '%s\n' '[[ -d /nonexistent ]] && clean_audit_path Missing /nonexistent' > "$fixture/env-false"
 contains "$(cd "$named" && CLEAN_ENV="$fixture/env-false" "$script")" '1 candidates'
+printf '%s\n' 'shopt -s extglob' 'for p in /nonexistent/!(tmp); do :; done' > "$fixture/env-extglob"
+contains "$(cd "$named" && CLEAN_ENV="$fixture/env-extglob" "$script")" '1 candidates'
 printf '%s\n' 'clean_audit_path Relative not/absolute' ':' > "$fixture/env-bad-call"
 printf '%s\n' 'if true; then' > "$fixture/env-bad-syntax"
 for bad in "$fixture/env-bad-call" "$fixture/env-bad-syntax"; do
@@ -119,19 +121,20 @@ for bad in "$fixture/env-bad-call" "$fixture/env-bad-syntax"; do
 done
 [[ -d "$named/target/debug" ]]
 
-# macOS must not pick up another stat from PATH. Elsewhere, a stat failure is an error.
+# macOS and FreeBSD must not pick up another stat from PATH. Elsewhere, a stat failure is an error.
 mkdir "$fixture/badstat"
 printf '%s\n' '#!/bin/bash' 'exit 1' > "$fixture/badstat/stat"
 chmod +x "$fixture/badstat/stat"
 status=0
 report=$(cd "$named" && PATH="$fixture/badstat:$PATH" "$script" 2> "$fixture/stderr") || status=$?
-if [[ $(uname -s) == Darwin ]]; then
-    contains "$report" '1 candidates'
-    [[ $status == 0 ]]
-else
-    contains "$(< "$fixture/stderr")" 'Cannot check filesystem'
-    [[ $status == 1 ]]
-fi
+case $(uname -s) in
+    Darwin|FreeBSD)
+        contains "$report" '1 candidates'
+        [[ $status == 0 ]] ;;
+    *)
+        contains "$(< "$fixture/stderr")" 'Cannot check filesystem'
+        [[ $status == 1 ]] ;;
+esac
 
 # An unreadable directory limits a report, but stops --apply. Root can read it anyway.
 if [[ $(id -u) != 0 ]]; then
@@ -147,6 +150,14 @@ if [[ $(id -u) != 0 ]]; then
     (cd "$named" && "$script" --apply) > /dev/null 2>&1 || status=$?
     chmod 755 "$named/locked"
     [[ $status == 1 && -d "$named/target/debug" ]]
+    for locked in "$named/target/debug" "$named/target"; do
+        chmod 000 "$locked"
+        status=0
+        (cd "$named" && "$script") > /dev/null 2> "$fixture/stderr" || status=$?
+        chmod 755 "$locked"
+        contains "$(< "$fixture/stderr")" "Cannot access; skipped: $locked"
+        [[ $status == 1 ]]
+    done
 fi
 
 # Without remote refs, report every branch, including two on the same root commit.
@@ -168,6 +179,19 @@ status=0
 (cd "$named" && PATH="$fixture/lateps:$PATH" "$script" --apply) > /dev/null 2> "$fixture/stderr" || status=$?
 contains "$(< "$fixture/stderr")" 'Rust build is running'
 [[ $status == 1 && -d "$named/target/debug" ]]
+
+# The build check must refuse when it cannot tell: no process list, or a broken awk.
+mkdir "$fixture/nops" "$fixture/badawk"
+printf '%s\n' '#!/bin/bash' > "$fixture/nops/ps"
+printf '%s\n' '#!/bin/bash' 'exit 1' > "$fixture/badawk/awk"
+chmod +x "$fixture/nops/ps" "$fixture/badawk/awk"
+for shim in nops badawk; do
+    status=0
+    (cd "$named" && PI_CLEAN_TEST_PROCESS=/usr/bin/rustc PATH="$fixture/$shim:$PATH" "$script" --apply) \
+        > /dev/null 2> "$fixture/stderr" || status=$?
+    contains "$(< "$fixture/stderr")" 'Rust build is running'
+    [[ $status == 1 && -d "$named/target/debug" ]]
+done
 
 # Use a fake mount table so this also works without permission to create mounts.
 # shellcheck source=clean.sh
