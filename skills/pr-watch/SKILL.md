@@ -5,7 +5,7 @@ description: Watch a GitHub pull request in the background and handle what chang
 
 # Watch a pull request
 
-`pr-watch.sh` waits without using a model. A `pr-watcher` agent runs it for one PR and returns when something changes. You decide, get fixes made, check them, push and reply. Then you launch the next watcher. Paths below are relative to this directory.
+`pr-watch.sh` waits without using a model. A `pr-watcher` agent runs it for one PR and returns when something changes. You decide, get fixes made, check them, push and reply. Then you launch the next watcher. Run `git` commands in the PR's worktree, never in this skill's directory, which belongs to another repo.
 
 ## Start
 
@@ -19,7 +19,7 @@ In the brief, give the PR as `owner/repo#N` or a URL. Name the agent after it, s
 
 Then carry on with other work or end your turn. You are notified when it returns. Do not poll it. A second watcher on the same PR is refused, even from another session. Only the main agent launches watchers: a subagent that pushes reports the PR and the commit instead.
 
-The first look at a PR reports open threads whose last comment is not from your account, reviews of the current commit, failed checks and conflicts. It skips older general comments and gives a count. Read those yourself if the count is not zero.
+The first look at a PR reports open threads whose last comment is not from your account, reviews of the current commit, failed checks and conflicts. It skips general comments and older feedback, and gives a count. Read those yourself if the count is not zero.
 
 ## Handle a report
 
@@ -29,7 +29,8 @@ The first look at a PR reports open threads whose last comment is not from your 
 4. Read the diff and confirm the checks passed. Commit, then **record the commit before you push**:
 
    ```sh
-   ./pr-watch.sh mine 'owner/repo#1' "commit:$(git rev-parse HEAD)"
+   cd PR_WORKTREE
+   ~/.pi/agent/skills/pr-watch/pr-watch.sh mine 'owner/repo#1' "commit:$(git rev-parse HEAD)"
    git push
    ```
 
@@ -37,11 +38,11 @@ The first look at a PR reports open threads whose last comment is not from your 
 
    ```sh
    id=$(gh api repos/OWNER/REPO/pulls/N/comments/REPLY_TO/replies -f body='Fixed in abc1234. ...' --jq .id)
-   ./pr-watch.sh mine 'owner/repo#1' "thread:$id"
+   ~/.pi/agent/skills/pr-watch/pr-watch.sh mine 'owner/repo#1' "thread:$id"
    ```
 
    Use `comment:ID` for a general comment. Recording matters because you often share a GitHub account with the user. Do not filter by author, or you will miss the user's own comments.
-6. When every event in the report is handled or listed for the user, run `./pr-watch.sh ack BATCH`. Until then the next run reports it again, so a crash loses nothing.
+6. When every event in the report is handled or listed for the user, run `~/.pi/agent/skills/pr-watch/pr-watch.sh ack BATCH`. Until then the next run reports it again, so a crash loses nothing.
 7. Launch a new watcher for the PR, then tell the user in a few lines what came in and what you did.
 
 Do not resolve threads or merge unless the user has said so.
@@ -62,4 +63,4 @@ The watch runs only while this session is open and the machine is awake. The nex
 - Options for `wait`: `--interval 60` seconds between reads, `--settle 60` seconds to group changes that arrive together, `--max-wait 14400`.
 - Handled keys and locks live in `${XDG_STATE_HOME:-~/.local/state}/pr-watch`. Delete a PR's `.seen` file to start again.
 - Base branch updates are not reported unless they cause a conflict or the PR changes base.
-- Needs `gh` (logged in), `jq` and `git`. `./test.sh` runs the tests with no network.
+- Needs `gh` (logged in), `jq` and `git`. `test.sh` in this directory runs the tests with no network.

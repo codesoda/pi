@@ -9,6 +9,7 @@ cat > "$t/bin/gh" <<'EOF'
 #!/bin/bash
 [ ! -e "$FAKE/fail" ] || { echo "HTTP 401" >&2; exit 1; }
 cat "$FAKE/pr.json"
+[ ! -e "$FAKE/fail-next" ] || mv "$FAKE/fail-next" "$FAKE/fail"
 [ ! -e "$FAKE/next.json" ] || mv "$FAKE/next.json" "$FAKE/pr.json"
 EOF
 chmod +x "$t/bin/gh"
@@ -58,10 +59,10 @@ is 'handled changes stay quiet' timeout "$(look | jq -r .status)"
 
 edit "$P.reviewThreads.nodes[0].comments.nodes += [{databaseId: 17, url: \"u\", body: \"mine\", lastEditedAt: null, author: {login: \"me\"}}] | $P.headRefOid = \"$(sha 2)\""
 watch mine "$pr" thread:17 "commit:$(sha 2)" "checks:x" 2>/dev/null && is 'bad keys are refused' refused accepted
-is 'a refused call records nothing' "commit:$(sha 2) checks:$(sha 2):1 thread:17" "$(look | keys)"
+is 'a refused call records nothing' "commit:$(sha 2) checks:$(sha 2):50 thread:17" "$(look | keys)"
 watch mine "$pr" thread:17 "commit:$(sha 2)"
 out=$(look)
-is 'our own commit and reply are ignored' "checks:$(sha 2):1" "$(keys <<<"$out")"
+is 'our own commit and reply are ignored' "checks:$(sha 2):50" "$(keys <<<"$out")"
 handle <<<"$out"
 
 edit "$P.comments.nodes += [{databaseId: 18, url: \"u\", body: \"from the user\", lastEditedAt: null, author: {login: \"me\"}}]"
@@ -79,24 +80,65 @@ handle <<<"$out"
 is 'options may follow the PR' timeout "$(watch wait "$pr" --only failures --interval 0 --settle 0 --max-wait 0 | jq -r .status)"
 code=0; watch wait "$pr" 'o/r#2' 2>/dev/null || code=$?
 is 'two PRs are refused' 2 "$code"
+is 'spaces in --only are ignored' timeout "$(look --only 'comments, failures' | jq -r .status)"
+code=0; look --only , 2>/dev/null || code=$?
+is 'an empty --only list is refused' 3 "$code"
+code=0; watch mine '../..#1' thread:1 2>/dev/null || code=$?
+is 'a path is not a repository' 3 "$code"
+is 'letter case does not matter' o/r#1 "$(watch wait --interval 0 --settle 0 --max-wait 0 O/R#1 | jq -r .pr)"
 code=0; look --only typo 2>/dev/null || code=$?
 is 'an unknown --only value is refused' 3 "$code"
 is 'a URL names the same PR' timeout "$(watch wait --interval 0 --settle 0 --max-wait 0 https://github.com/o/r/pull/1#discussion_r5 | jq -r .status)"
 
-"$here/pr-watch.sh" wait --interval 1 --settle 0 "$pr" > /dev/null & pid=$!
+"$here/pr-watch.sh" wait --interval 30 --settle 0 "$pr" > /dev/null & pid=$!
 for _ in $(seq 50); do [ -s "$t/state/o/r/1.lock" ] && break; sleep 0.1; done
 code=0; look 2>/dev/null || code=$?
 is 'a second watcher on the PR is refused' 4 "$code"
-kill "$pid"; wait "$pid" 2>/dev/null || true
+start=$SECONDS; kill "$pid"; wait "$pid" 2>/dev/null || true
+is 'a stopped watcher ends at once' yes "$([ $((SECONDS - start)) -le 5 ] && echo yes)"
 is 'a stopped watcher removes its lock' gone "$([ -e "$t/state/o/r/1.lock" ] || echo gone)"
 echo 999999 > "$t/state/o/r/1.lock"
 is 'a stale lock is replaced' timeout "$(look | jq -r .status)"
+echo 999999 > "$t/state/o/r/1.lock"; pids=()
+for i in 1 2 3 4 5 6; do "$here/pr-watch.sh" wait --interval 30 --settle 0 "$pr" > /dev/null 2>&1 & pids+=($!); done
+sleep 2; live=0; for i in "${pids[@]}"; do ! kill -0 "$i" 2>/dev/null || live=$((live + 1)); done
+is 'only one of many watchers takes a stale lock' 1 "$live"
+kill "${pids[@]}" 2>/dev/null || true; wait 2>/dev/null || true
+is 'only state files are left' '1.last 1.seen' "$(cd "$t/state/o/r" && echo *)"
 
 C="$P.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[0]"
 edit "$C.status = \"IN_PROGRESS\" | $C.conclusion = null"
 is 'a running check is quiet' timeout "$(look | jq -r .status)"
 edit "$C.status = \"COMPLETED\" | $C.conclusion = \"FAILURE\" | $P.mergeable = \"CONFLICTING\""
-out=$(look); is 'a failure and a conflict are changes' "conflict:$(sha 2) check:50:FAILURE" "$(keys <<<"$out")"; handle <<<"$out"
+out=$(look); is 'a failure and a conflict are changes' "conflict:main:$(sha 2):1 check:50:FAILURE" "$(keys <<<"$out")"; handle <<<"$out"
+
+N="$P.commits.nodes[0].commit.statusCheckRollup.contexts"
+edit "$N.nodes += [$N.nodes[0] | .databaseId = 51 | .conclusion = \"SUCCESS\"]"
+out=$(look); is 'a second pass on one commit is a change, without the superseded run' "checks:$(sha 2):51" "$(keys <<<"$out")"
+is 'counts skip the superseded run' '{"passed":1,"failed":0,"running":0}' "$(jq -c .checks <<<"$out")"
+handle <<<"$out"
+edit "$N.nodes += [$N.nodes[1] | .databaseId = 52]"
+edit "$N.totalCount = 101"
+is 'a pass is not claimed when checks are unread' timeout "$(look | jq -r .status)"
+edit "$N.totalCount = 1 | $N.nodes[2].conclusion = \"STALE\""
+out=$(look); is 'a stale check is not a pass' "check:52:STALE" "$(keys <<<"$out")"; handle <<<"$out"
+
+edit "$P.mergeable = \"UNKNOWN\""
+is 'a handled conflict stays quiet while GitHub recalculates' timeout "$(look | jq -r .status)"
+edit "$P.mergeable = \"MERGEABLE\""; look > /dev/null
+edit "$P.mergeable = \"CONFLICTING\""
+out=$(look); is 'a conflict that returns is a change' "conflict:main:$(sha 2):2" "$(keys <<<"$out")"; handle <<<"$out"
+edit "$P.mergeable = \"MERGEABLE\" | $P.baseRefName = \"dev\""
+out=$(look); is 'a new base is a change' base:dev:1 "$(keys <<<"$out")"; handle <<<"$out"
+edit "$P.baseRefName = \"main\""
+out=$(look); is 'a base that returns is a change' base:main:2 "$(keys <<<"$out")"; handle <<<"$out"
+
+edit "$P.reviews.nodes += [$P.reviews.nodes[0] | .databaseId = 30 | .state = \"PENDING\"] |
+  $P.reviewThreads.nodes[2].comments.nodes += [$P.reviewThreads.nodes[2].comments.nodes[0] | .databaseId = 31 | .state = \"PENDING\"]"
+is 'a draft review is quiet' timeout "$(look | jq -r .status)"
+edit "($P.reviews.nodes[] | select(.databaseId == 30)).state = \"COMMENTED\" |
+  ($P.reviewThreads.nodes[2].comments.nodes[] | select(.databaseId == 31)).state = \"SUBMITTED\""
+out=$(look); is 'a submitted review is a change' 'review:30 thread:31' "$(keys <<<"$out")"; handle <<<"$out"
 
 edit "$P.comments.nodes += [{databaseId: 19, url: \"u\", body: \"one\", lastEditedAt: null, author: {login: \"bot\"}}]"
 jq "$P.comments.nodes += [{databaseId: 20, url: \"u\", body: \"two\", lastEditedAt: null, author: {login: \"bot\"}}]" "$t/pr.json" > "$t/next.json"
@@ -109,7 +151,9 @@ is 'unread threads are flagged' 'Only the last 100 review threads were read.' "$
 handle <<<"$out"
 is 'nothing left to watch' closed "$(look | jq -r .status)"
 
-touch "$t/fail"
+touch "$t/fail-next"; edit "$P.state = \"OPEN\""
+code=0; err=$(watch wait --interval 1 --settle 0 --max-wait 1 "$pr" 2>&1) || code=$?
+is 'a timeout after failed reads is an error' '3 pr-watch: cannot read GitHub: HTTP 401' "$code $err"
 code=0; err=$(look 2>&1) || code=$?
 is 'a failed first read stops at once' '3 pr-watch: cannot read GitHub: HTTP 401' "$code $err"
 echo "ok, $count checks"
