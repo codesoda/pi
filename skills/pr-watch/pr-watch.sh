@@ -106,6 +106,7 @@ scan() {
 }
 status() { jq -r .status "$tmp/report"; }
 
+# shellcheck disable=SC2329 # called by the exit trap
 finish() { rm -rf "$tmp"; [ -z "$lock" ] || rm -f "$lock"; }
 
 # One watcher per PR. A lock left by a killed watcher is replaced.
