@@ -109,8 +109,14 @@ contains "$(cd "$named" && "$script")" "$named/target/debug"
 # A false condition on the last config line is not an error. A bad call or bad syntax is.
 printf '%s\n' '[[ -d /nonexistent ]] && clean_audit_path Missing /nonexistent' > "$fixture/env-false"
 contains "$(cd "$named" && CLEAN_ENV="$fixture/env-false" "$script")" '1 candidates'
-printf '%s\n' 'shopt -s extglob' 'for p in /nonexistent/!(tmp); do :; done' > "$fixture/env-extglob"
-contains "$(cd "$named" && CLEAN_ENV="$fixture/env-extglob" "$script")" '1 candidates'
+# Extglob patterns work with or without shopt, and the lines after them still run.
+for first in 'shopt -s extglob' ':'; do
+    printf '%s\n' "$first" 'for p in /nonexistent/!(tmp); do :; done' \
+        "clean_audit_path 'After extglob' /nonexistent" > "$fixture/env-extglob"
+    report=$(cd "$named" && CLEAN_ENV="$fixture/env-extglob" "$script" --audit 2> "$fixture/stderr") || true
+    contains "$report$(< "$fixture/stderr")" 'After extglob'
+    excludes "$(< "$fixture/stderr")" 'syntax error'
+done
 printf '%s\n' 'clean_audit_path Relative not/absolute' ':' > "$fixture/env-bad-call"
 printf '%s\n' 'if true; then' > "$fixture/env-bad-syntax"
 for bad in "$fixture/env-bad-call" "$fixture/env-bad-syntax"; do
@@ -180,14 +186,14 @@ status=0
 contains "$(< "$fixture/stderr")" 'Rust build is running'
 [[ $status == 1 && -d "$named/target/debug" ]]
 
-# The build check must refuse when it cannot tell: no process list, or a broken awk.
-mkdir "$fixture/nops" "$fixture/badawk"
-printf '%s\n' '#!/bin/bash' > "$fixture/nops/ps"
-printf '%s\n' '#!/bin/bash' 'exit 1' > "$fixture/badawk/awk"
-chmod +x "$fixture/nops/ps" "$fixture/badawk/awk"
-for shim in nops badawk; do
+# The build check must refuse when it cannot tell: an empty process list, or a ps that fails.
+mkdir "$fixture/emptyps" "$fixture/badps"
+printf '%s\n' '#!/bin/bash' > "$fixture/emptyps/ps"
+printf '%s\n' '#!/bin/bash' 'echo bash' 'exit 1' > "$fixture/badps/ps"
+chmod +x "$fixture/emptyps/ps" "$fixture/badps/ps"
+for shim in emptyps badps; do
     status=0
-    (cd "$named" && PI_CLEAN_TEST_PROCESS=/usr/bin/rustc PATH="$fixture/$shim:$PATH" "$script" --apply) \
+    (cd "$named" && PATH="$fixture/$shim:$PATH" "$script" --apply) \
         > /dev/null 2> "$fixture/stderr" || status=$?
     contains "$(< "$fixture/stderr")" 'Rust build is running'
     [[ $status == 1 && -d "$named/target/debug" ]]

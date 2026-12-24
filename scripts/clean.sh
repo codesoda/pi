@@ -89,7 +89,9 @@ if [[ -e "$config" || -L "$config" ]]; then
         exit 1
     fi
     # Ignore the status of the last command: a false condition there is not an error.
-    # -n does not run shopt, so allow extglob patterns that the config may enable.
+    # Turn on extglob for both the check and the load, so that they parse the same way.
+    # -n does not run shopt, so it cannot see a config that turns extglob on itself.
+    shopt -s extglob
     # shellcheck source=/dev/null
     if "$BASH" -O extglob -n "$config"; then . "$config"; else config_ok=false; fi
     if ! $config_ok; then
