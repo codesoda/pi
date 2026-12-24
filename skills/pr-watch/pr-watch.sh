@@ -49,7 +49,8 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
    | select(any($all[]; $c.checkSuite.workflowRun != null and .name == $c.name
        and .checkSuite.workflowRun == $c.checkSuite.workflowRun and .checkSuite.databaseId > $c.checkSuite.databaseId) | not)
    | if .__typename == "CheckRun"
-     then {id: "\(.databaseId)\(if .completedAt then "@\(.completedAt)" else "" end)", name, title, summary, url: .detailsUrl, done: (.status == "COMPLETED"), result: .conclusion}
+     then {id: "\(.databaseId)\(if .completedAt then "@\(.completedAt)" else "" end)", name, title, summary, url: .detailsUrl,
+       source: (.checkSuite | if .workflowRun then "\(.workflowRun.workflow.databaseId)-\(.workflowRun.event)" else "\(.databaseId)" end), done: (.status == "COMPLETED"), result: .conclusion}
      else {id, name: .context, url: .targetUrl, done: (.state | IN("PENDING","EXPECTED") | not), result: .state} end] as $checks
 | any(.commits.nodes[].commit.statusCheckRollup; (.contexts.totalCount // 0) > 100) as $unread
 # Base and conflict can return to an earlier value, so number each change of them.
@@ -75,9 +76,10 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
      ($checks[] | select(.done and (.result | failed))
       | {key: "check:\(.id):\(.result)", type: "check_failed", name, result, url, old: false}),
      # Neutral can mean that a check gave up, so it is not a pass. Bots retry, so
-     # report each outcome once per commit and do not wait for the other checks.
+     # report each outcome once per commit and do not wait for the other checks. A retry
+     # has the same source: the workflow and event, or the check suite of another app.
      ($checks[] | select(.result == "NEUTRAL")
-      | {key: "neutral:\($p.headRefOid):\(.name):\(.title)" | gsub("\\s+"; " "), type: "check_neutral", name, title, summary, url, old: false}),
+      | {key: "neutral:\($p.headRefOid):\(.source):\(.name):\(.title)" | gsub("\\s+"; " "), type: "check_neutral", name, title, summary, url, old: false}),
      (if ($unread | not) and ($checks | length) > 0 and all($checks[]; .done and (.result | failed | not))
       then [$checks[] | select(.result == "NEUTRAL").name] as $neutral
         | {key: "checks:\($p.headRefOid):\([$checks[] | select(.result != "NEUTRAL").id] | sort | join(","))", names: [$checks[].name], old: true}
