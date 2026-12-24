@@ -2,9 +2,9 @@
 set -eu
 repo=$(cd "$(dirname "$0")" && pwd -P)
 base=${HOME:?}/.pi/agent
-mkdir -p "$base"
+mkdir -p "$base/skills"
 backup=''
-names='prompts agents models.json'
+names='prompts agents models.json skills/pr-watch'
 
 is_linked() {
   [ -L "$base/$1" ] && [ "$(readlink "$base/$1")" = "$repo/$1" ]
@@ -72,6 +72,7 @@ for name in $names; do
       backup=$(mktemp -d "$HOME/.pi/pre-sync.XXXXXXXX")
       echo "Backup: $backup"
     fi
+    mkdir -p "$(dirname "$backup/$name")"
     mv "$target" "$backup/$name"
   fi
   ln -s "$repo/$name" "$target"
