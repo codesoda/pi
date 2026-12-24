@@ -47,6 +47,8 @@ The first look at a PR reports open threads whose last comment is not from your 
 
 Do not resolve threads or merge unless the user has said so.
 
+A `checks_neutral` event is not a pass. Read each check's title and summary. If a review did not finish, do not call the PR reviewed.
+
 ## Stop
 
 - `closed`, or a `merged` or `closed` event: tell the user and do not relaunch.

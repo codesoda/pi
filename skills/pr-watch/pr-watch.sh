@@ -30,7 +30,7 @@ query='query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,na
   reviewThreads(last:100){totalCount nodes{isResolved path line first:comments(first:1){nodes{databaseId}}
     comments(last:30){nodes{state databaseId url body lastEditedAt author{login}}}}}
   commits(last:1){nodes{commit{messageHeadline statusCheckRollup{contexts(first:100){totalCount nodes{__typename
-    ... on CheckRun{databaseId name status conclusion completedAt detailsUrl checkSuite{databaseId workflowRun{event workflow{databaseId}}}}
+    ... on CheckRun{databaseId name status conclusion title summary completedAt detailsUrl checkSuite{databaseId workflowRun{event workflow{databaseId}}}}
     ... on StatusContext{id context state targetUrl}}}}}}}
 }}}'
 
@@ -49,7 +49,7 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
    | select(any($all[]; $c.checkSuite.workflowRun != null and .name == $c.name
        and .checkSuite.workflowRun == $c.checkSuite.workflowRun and .checkSuite.databaseId > $c.checkSuite.databaseId) | not)
    | if .__typename == "CheckRun"
-     then {id: "\(.databaseId)\(if .completedAt then "@\(.completedAt)" else "" end)", name, url: .detailsUrl, done: (.status == "COMPLETED"), result: .conclusion}
+     then {id: "\(.databaseId)\(if .completedAt then "@\(.completedAt)" else "" end)", name, title, summary, url: .detailsUrl, done: (.status == "COMPLETED"), result: .conclusion}
      else {id, name: .context, url: .targetUrl, done: (.state | IN("PENDING","EXPECTED") | not), result: .state} end] as $checks
 | any(.commits.nodes[].commit.statusCheckRollup; (.contexts.totalCount // 0) > 100) as $unread
 # Base and conflict can return to an earlier value, so number each change of them.
@@ -59,7 +59,8 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
 | .conflict_n = (($was.conflict_n // 0) + (if .conflict and $was.conflict == false then 1 else 0 end)) | . as $now | $p
 | {pr: $pr, title, url, head: .headRefOid, branch: .headRefName, base: .baseRefName, state, draft: .isDraft,
    mergeable, open: (.state == "OPEN"), last: $now,
-   checks: {passed: ([$checks[] | select(.done and (.result | failed | not))] | length),
+   checks: {passed: ([$checks[] | select(.done and (.result | IN("SUCCESS","SKIPPED")))] | length),
+     neutral: ([$checks[] | select(.result == "NEUTRAL")] | length),
      failed: ([$checks[] | select(.done and (.result | failed))] | length), running: ([$checks[] | select(.done | not)] | length)},
    warnings: [
      (if .reviews.totalCount > 100 then "Only the last 100 reviews were read." else empty end),
@@ -74,7 +75,10 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
      ($checks[] | select(.done and (.result | failed))
       | {key: "check:\(.id):\(.result)", type: "check_failed", name, result, url, old: false}),
      (if ($unread | not) and ($checks | length) > 0 and all($checks[]; .done and (.result | failed | not))
-      then {key: "checks:\($p.headRefOid):\([$checks[].id] | sort | join(","))", type: "checks_passed", names: [$checks[].name], old: true} else empty end),
+      then {key: "checks:\($p.headRefOid):\([$checks[].id] | sort | join(","))", names: [$checks[].name], old: true}
+        # Neutral can mean that a check gave up, so it is not a pass.
+        + ([$checks[] | select(.result == "NEUTRAL") | {name, title, summary, url}]
+          | if length > 0 then {type: "checks_neutral", neutral: ., old: false} else {type: "checks_passed"} end) else empty end),
      (.reviews.nodes[] | select(.state != "PENDING") | select((.body // "") != "" or .state != "COMMENTED")
       | {key: key("review"), type: "review", id: .databaseId, author: .author.login, state, url, body,
          old: (.author.login == $me or .commit.oid != $p.headRefOid)}),
@@ -89,7 +93,7 @@ def nth($n): if $n > 0 then ":\($n)" else "" end;
 # The --only group of an event. Merged and closed have none, so they always pass.
 # shellcheck disable=SC2016
 groups='{review: "comments", comment: "comments", thread_comment: "comments", check_failed: "failures",
-  checks_passed: "passes", merge_conflict: "conflicts", new_commit: "commits", base_branch: "base"}'
+  checks_passed: "passes", checks_neutral: "passes", merge_conflict: "conflicts", new_commit: "commits", base_branch: "base"}'
 
 set_pr() { # sets owner, repo, number, pr, seen
   [[ $1 =~ ^(https://github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(#|/pull/)([0-9]+)([/?#].*)?$ ]] ||

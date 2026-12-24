@@ -21,7 +21,7 @@ If the brief says which changes to watch for, add `--only` with a comma-separate
 
 - `comments`: reviews, review threads and general comments
 - `failures`: failed checks
-- `passes`: every check on the current commit finished and passed
+- `passes`: every check on the current commit finished and none failed
 - `conflicts`: merge conflicts with the base branch
 - `commits`: new commits pushed to the PR
 - `base`: the PR now targets another branch
@@ -38,6 +38,8 @@ When it returns, read `status`:
 - For both, also give any `warnings` and a `first_look` count that is not zero.
 - Exit code 4: another watcher already has this PR. Say so.
 - Any other non-zero exit: report the exit code and the error text. Do not retry.
+
+For a `checks_neutral` event, give each neutral check's name, title and summary. Neutral is not a pass: the check may have stopped early. Never report it as passed.
 
 For each `check_failed` event with a GitHub Actions URL, find the cause with `gh run view --job JOB_ID --log-failed -R owner/repo`. The job ID is the number after `/job/`. Quote only the lines that show the failure. If there is no log, say so.
 

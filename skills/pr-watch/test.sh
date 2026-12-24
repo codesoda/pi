@@ -117,7 +117,7 @@ run() { echo "{databaseId: $1, workflowRun: {event: \"$2\", workflow: {databaseI
 edit "$N.nodes[0].checkSuite = $(run 1 pull_request)"
 edit "$N.nodes += [$N.nodes[0] | .databaseId = 51 | .conclusion = \"SUCCESS\" | .checkSuite = $(run 2 pull_request)]"
 out=$(look); is 'a second pass on one commit is a change, without the superseded run' "checks:$(sha 2):51" "$(keys <<<"$out")"
-is 'counts skip the superseded run' '{"passed":1,"failed":0,"running":0}' "$(jq -c .checks <<<"$out")"
+is 'counts skip the superseded run' '{"passed":1,"neutral":0,"failed":0,"running":0}' "$(jq -c .checks <<<"$out")"
 handle <<<"$out"
 cp "$t/pr.json" "$t/saved"
 for other in "$(run 2 pull_request)" "$(run 3 push)" null; do
@@ -126,7 +126,11 @@ for other in "$(run 2 pull_request)" "$(run 3 push)" null; do
   cp "$t/saved" "$t/pr.json"
 done
 edit "$N.nodes[0].checkSuite = null | $N.nodes[1].checkSuite = null"
-is 'without a workflow, both checks count' '{"passed":1,"failed":1,"running":0}' "$(look | jq -c .checks)"
+is 'without a workflow, both checks count' '{"passed":1,"neutral":0,"failed":1,"running":0}' "$(look | jq -c .checks)"
+cp "$t/saved" "$t/pr.json"
+edit "$N.nodes[1].conclusion = \"NEUTRAL\" | $N.nodes[1].databaseId = 53 | $N.nodes[1].title = \"Did not finish\""
+is 'a neutral check is not a pass' 'checks_neutral Did not finish' "$(look | jq -r '.events[0] | "\(.type) \(.neutral[0].title)"')"
+is 'and has its own count' '{"passed":0,"neutral":1,"failed":0,"running":0}' "$(look | jq -c .checks)"
 cp "$t/saved" "$t/pr.json"
 edit "$N.nodes += [$N.nodes[1] | .databaseId = 52 | .checkSuite = $(run 4 pull_request)]"
 edit "$N.totalCount = 101"
