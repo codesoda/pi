@@ -72,7 +72,7 @@ Run `~/projects/pi/scripts/clean.sh` from `~/projects` or from a single project.
 ~/projects/pi/scripts/clean.sh --node --apply  # also remove node_modules
 ```
 
-Review the report and stop builds and package installs before using `--apply`. It only scans the current tree and acts on `target/debug` beside `Cargo.toml` and, with `--node`, `node_modules` beside `package.json`. It does not run `cargo clean`, follow symlinked directories, or remove release outputs. The sizes are measured before cleanup, not a promise of space reclaimed.
+Review the report and stop builds and package installs before using `--apply`. It only scans the current tree and acts on `target/debug` beside `Cargo.toml` and, with `--node`, `node_modules` beside `package.json`. It does not run `cargo clean`, follow symlinked directories, or remove release outputs. The sizes are measured before cleanup, not a promise of space reclaimed. If the project scan cannot read a directory, a report shows partial results and exits with status 1, and `--apply` removes nothing. If only the contents of one candidate are unreadable, the script skips that candidate.
 
 The audit never removes branches, worktrees, temporary files, or external caches. Git results use locally cached remote refs, without fetching. A missing upstream is not proof that a branch is safe to remove. Worktree sizes can include ignored build output, so do not add them to the cleanup total.
 

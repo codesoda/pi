@@ -68,14 +68,14 @@ fi
 
 # The optional config is trusted shell code, not a file from the scanned tree.
 # Its documented functions only add report-only paths.
-audit_paths=() audit_labels=() audit_roots=()
+audit_paths=() audit_labels=() audit_roots=() config_ok=true
 clean_audit_path() {
-    [[ $# == 2 && "$2" == /* ]] || { printf '%s\n' 'clean_audit_path needs a label and an absolute path.' >&2; return 1; }
+    [[ $# == 2 && "$2" == /* ]] || { printf '%s\n' 'clean_audit_path needs a label and an absolute path.' >&2; config_ok=false; return 1; }
     audit_labels+=("$1")
     audit_paths+=("$2")
 }
 clean_audit_root() {
-    [[ $# == 1 && "$1" == /* ]] || { printf '%s\n' 'clean_audit_root needs an absolute path.' >&2; return 1; }
+    [[ $# == 1 && "$1" == /* ]] || { printf '%s\n' 'clean_audit_root needs an absolute path.' >&2; config_ok=false; return 1; }
     audit_roots+=("$1")
 }
 config=${CLEAN_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/pi-clean/.clean.env}
@@ -88,8 +88,13 @@ if [[ -e "$config" || -L "$config" ]]; then
         printf 'Cannot read config: %s\n' "$config" >&2
         exit 1
     fi
+    # Ignore the status of the last command: a false condition there is not an error.
     # shellcheck source=/dev/null
-    . "$config" || exit 1
+    if "$BASH" -n "$config"; then . "$config"; else config_ok=false; fi
+    if ! $config_ok; then
+        printf 'Invalid config: %s\n' "$config" >&2
+        exit 1
+    fi
 elif [[ -n ${CLEAN_ENV:-} ]]; then
     printf 'Cannot find config: %s\n' "$config" >&2
     exit 1
@@ -103,7 +108,8 @@ human_size() {
     }'
 }
 
-# du can return a useful visible subtotal even when some entries are unreadable.
+# The size is complete only on success. On failure, any printed value is the
+# subtotal of the readable entries; label it as partial or ignore it.
 size_kib() {
     local output rc
     output=$(du -skx "$1")
@@ -121,7 +127,8 @@ trap 'exit 143' TERM
 
 scan() {
     local scan_root=$1
-    find -P "$scan_root" -xdev \
+    # -mindepth 1 keeps the prune rules from matching the scan root itself.
+    find -P "$scan_root" -xdev -mindepth 1 \
         \( -name .git \( -type d -o -type f \) -print0 -prune \) -o \
         \( -type d \( -name target -o -name node_modules \) -prune \) -o \
         \( -type f \( -name Cargo.toml -o -name package.json \) -print0 \)
@@ -131,9 +138,17 @@ scan() {
 # itself. find -xdev also avoids descending into nested mounts while deleting.
 os=$(uname -s)
 case "$os" in
-    Darwin|FreeBSD) device() { stat -f '%d' "$1"; } ;;
+    # Use the system stat: GNU stat may come first in PATH and reads -f differently.
+    Darwin|FreeBSD) device() { /usr/bin/stat -f '%d' "$1"; } ;;
     *) device() { stat -c '%d' "$1"; } ;;
 esac
+
+# Fail closed: if ps fails, assume that a build is running.
+rust_build_running() {
+    local processes
+    processes=$(ps -A -o comm=) || return 0
+    awk -F / '$NF ~ /^(cargo|rustc|rustdoc)$/ {found=1} END {exit !found}' <<< "$processes"
+}
 
 record_repo_marker() {
     local marker=
@@ -149,13 +164,17 @@ consider() {
     local dir=$1 path=$2 canonical root_dev path_dev kb action
     [[ -d "$path" ]] || return 0
     if [[ -L "$path" ]] || ! canonical=$(physical_dir "$path") ||
-       [[ "${canonical%/}" != "$path" ]] || ! root_dev=$(device "$dir") ||
-       ! path_dev=$(device "$path") || [[ "$root_dev" != "$path_dev" ]]; then
-        printf 'Skipped symlink or separate filesystem: %s\n' "$path" >&2
+       [[ "${canonical%/}" != "$path" ]]; then
+        printf 'Skipped symlink: %s\n' "$path" >&2
         return 0
     fi
-    if $apply && [[ "$os" == Linux ]] && path_hits_mount "$path"; then
-        printf 'Skipped mounted path: %s\n' "$path" >&2
+    if ! root_dev=$(device "$dir") || ! path_dev=$(device "$path"); then
+        printf 'Cannot check filesystem; skipped: %s\n' "$path" >&2
+        rc=1
+        return
+    fi
+    if [[ "$root_dev" != "$path_dev" ]]; then
+        printf 'Skipped separate filesystem: %s\n' "$path" >&2
         return 0
     fi
     if ! kb=$(size_kib "$path"); then
@@ -165,7 +184,13 @@ consider() {
     fi
     action=Candidate
     if $apply; then
-        # Recheck immediately before deletion. A Linux bind mount can have the
+        # Scanning and measuring take time, so a build can start after the first check.
+        if rust_build_running; then
+            printf 'Rust build is running, or processes cannot be checked; skipped: %s\n' "$path" >&2
+            rc=1
+            return
+        fi
+        # Check mounts immediately before deletion. A Linux bind mount can have the
         # same device number as its parent and pass find's -xdev check.
         if [[ "$os" == Linux ]]; then
             if ! read_linux_mounts /proc/self/mountinfo "$root"; then
@@ -195,17 +220,20 @@ if $apply; then
         printf '%s\n' 'Cannot check the Linux mount table. Nothing was removed.' >&2
         exit 1
     fi
-    processes=$(ps -A -o comm=) || exit 1
-    if printf '%s\n' "$processes" | LC_ALL=C awk -F / '$NF ~ /^(cargo|rustc|rustdoc)$/ {found=1} END {exit !found}'; then
-        printf '%s\n' 'A Rust build process is running. Stop it before using --apply.' >&2
+    if rust_build_running; then
+        printf '%s\n' 'A Rust build is running, or processes cannot be checked. Nothing was removed.' >&2
         exit 1
     fi
 fi
 
 printf 'Scan root: %s\n' "$root"
 if ! scan "$root" > "$scratch/scan"; then
-    printf '%s\n' 'Project scan did not complete. Nothing was removed.' >&2
-    exit 1
+    if $apply; then
+        printf '%s\n' 'Project scan was incomplete. Nothing was removed.' >&2
+        exit 1
+    fi
+    printf '%s\n' 'Project scan was incomplete. Results are partial.' >&2
+    rc=1
 fi
 while IFS= read -r -d '' entry; do
     dir=${entry%/*}
@@ -278,7 +306,7 @@ export GIT_OPTIONAL_LOCKS=0
 repo_git() { git -C "$repo" -c core.fsmonitor=false "$@"; }
 
 report_branches() {
-    local default_ref base ref oid track checked branch long_lived merged rows remote
+    local default_ref base ref oid track checked branch long_lived merged rows local_only
     default_ref=$(repo_git symbolic-ref -q refs/remotes/origin/HEAD) || default_ref=
     base=
     for ref in "$default_ref" refs/remotes/origin/main refs/remotes/origin/master; do
@@ -299,11 +327,13 @@ report_branches() {
         printf '%s\n' '  Merge status unknown (no cached origin default branch).'
     fi
     rows=$(repo_git for-each-ref --format='%(refname:short)%09%(objectname)%09%(upstream:track)' refs/heads/) || return 1
+    [[ -n "$rows" ]] || return 0
+    # One walk for all branches. It lists every commit that no cached remote ref contains.
+    local_only=$(repo_git rev-list --branches --not --remotes) || return 1
     while IFS=$'\t' read -r branch oid track; do
         [[ -n "$oid" ]] || continue
         if [[ "$track" == '[gone]' ]]; then printf '    Upstream missing locally: %s\n' "$branch"; fi
-        remote=$(repo_git for-each-ref --count=1 --contains="$oid" --format='%(refname)' refs/remotes/) || return 1
-        if [[ -z "$remote" ]]; then printf '    Tip not in cached remote refs: %s\n' "$branch"; fi
+        if [[ $'\n'"$local_only"$'\n' == *$'\n'"$oid"$'\n'* ]]; then printf '    Tip not in cached remote refs: %s\n' "$branch"; fi
     done <<< "$rows"
 }
 

@@ -99,6 +99,76 @@ mkdir -p "$plain/target/debug" "$odd/target/debug"
 : > "$odd/Cargo.toml"
 (cd "$odd" && "$script" --apply) > "$fixture/odd-report"
 [[ ! -e "$odd/target/debug" && -d "$plain/target/debug" ]]
+
+# A project that is itself named target must still be scanned.
+named="$fixture/target"
+mkdir -p "$named/target/debug"
+: > "$named/Cargo.toml"
+contains "$(cd "$named" && "$script")" "$named/target/debug"
+
+# A false condition on the last config line is not an error. A bad call or bad syntax is.
+printf '%s\n' '[[ -d /nonexistent ]] && clean_audit_path Missing /nonexistent' > "$fixture/env-false"
+contains "$(cd "$named" && CLEAN_ENV="$fixture/env-false" "$script")" '1 candidates'
+printf '%s\n' 'clean_audit_path Relative not/absolute' ':' > "$fixture/env-bad-call"
+printf '%s\n' 'if true; then' > "$fixture/env-bad-syntax"
+for bad in "$fixture/env-bad-call" "$fixture/env-bad-syntax"; do
+    if (cd "$named" && CLEAN_ENV="$bad" "$script" --apply) > /dev/null 2> "$fixture/stderr"; then
+        printf 'Config must be rejected: %s\n' "$bad" >&2; exit 1
+    fi
+    contains "$(< "$fixture/stderr")" "Invalid config: $bad"
+done
+[[ -d "$named/target/debug" ]]
+
+# macOS must not pick up another stat from PATH. Elsewhere, a stat failure is an error.
+mkdir "$fixture/badstat"
+printf '%s\n' '#!/bin/bash' 'exit 1' > "$fixture/badstat/stat"
+chmod +x "$fixture/badstat/stat"
+status=0
+report=$(cd "$named" && PATH="$fixture/badstat:$PATH" "$script" 2> "$fixture/stderr") || status=$?
+if [[ $(uname -s) == Darwin ]]; then
+    contains "$report" '1 candidates'
+    [[ $status == 0 ]]
+else
+    contains "$(< "$fixture/stderr")" 'Cannot check filesystem'
+    [[ $status == 1 ]]
+fi
+
+# An unreadable directory limits a report, but stops --apply. Root can read it anyway.
+if [[ $(id -u) != 0 ]]; then
+    mkdir "$named/locked"
+    chmod 000 "$named/locked"
+    status=0
+    report=$(cd "$named" && "$script" --audit 2> "$fixture/stderr") || status=$?
+    contains "$report" '1 candidates'
+    contains "$report" 'Git inventory'
+    contains "$(< "$fixture/stderr")" 'scan was incomplete'
+    [[ $status == 1 ]]
+    status=0
+    (cd "$named" && "$script" --apply) > /dev/null 2>&1 || status=$?
+    chmod 755 "$named/locked"
+    [[ $status == 1 && -d "$named/target/debug" ]]
+fi
+
+# Without remote refs, report every branch, including two on the same root commit.
+mkdir "$fixture/no-remote"
+make_repo "$fixture/no-remote"
+git -C "$fixture/no-remote" branch second
+report=$(cd "$fixture/no-remote" && "$script" --audit 2>/dev/null)
+contains "$report" 'Tip not in cached remote refs: main'
+contains "$report" 'Tip not in cached remote refs: second'
+
+# A build that starts after the first process check must still protect the directory.
+mkdir "$fixture/lateps"
+{
+    printf '%s\n' '#!/bin/bash'
+    printf 'if [[ -e %q ]]; then echo rustc; else : > %q; echo bash; fi\n' "$fixture/ps-ran" "$fixture/ps-ran"
+} > "$fixture/lateps/ps"
+chmod +x "$fixture/lateps/ps"
+status=0
+(cd "$named" && PATH="$fixture/lateps:$PATH" "$script" --apply) > /dev/null 2> "$fixture/stderr" || status=$?
+contains "$(< "$fixture/stderr")" 'Rust build is running'
+[[ $status == 1 && -d "$named/target/debug" ]]
+
 # Use a fake mount table so this also works without permission to create mounts.
 # shellcheck source=clean.sh
 . "$script"
