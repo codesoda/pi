@@ -1,6 +1,6 @@
 # Shared Pi prompts, agents and model config
 
-Keep one checkout per machine. The installer links `prompts`, `agents` and `models.json` under `~/.pi/agent` to the matching paths here. Leave the checkout in place. Settings, logins, sessions, skills and extensions stay local.
+Keep one checkout per machine. The installer links `prompts`, `agents`, `models.json` and `skills/pr-watch` under `~/.pi/agent` to the matching paths here. Leave the checkout in place. Settings, logins, sessions, extensions and all other skills stay local.
 
 ## Install on macOS or Linux
 
@@ -56,9 +56,13 @@ mkdir -p ~/.pi/agent/extensions
 cp -n extensions/aislop.ts ~/.pi/agent/extensions/
 ```
 
+## Watch pull requests
+
+The [pr-watch](skills/pr-watch/SKILL.md) skill watches a GitHub PR in the background, with one `pr-watcher` agent per PR. A script checks GitHub once a minute without using a model. When something changes, the watcher reports it and ends. The main agent handles the report and starts a new watcher, until the PR is merged or closed. It needs `gh`, `jq` and `git`. Test it with `skills/pr-watch/test.sh`.
+
 ## Sync
 
-From `~/projects/pi`, run `git pull --ff-only` before editing. Edits through any linked Pi path change this checkout. Review `git status` and `git diff`, then add the intended files, commit and push. On the other machine, run `git pull --ff-only`. Use `/reload` for prompt templates, open `/model` to reload `models.json`, and restart Pi if agent definitions changed. If branches diverge, reconcile the commits instead of forcing a push.
+From `~/projects/pi`, run `git pull --ff-only` before editing. Edits through any linked Pi path change this checkout. Review `git status` and `git diff`, then add the intended files, commit and push. On the other machine, run `git pull --ff-only`. Use `/reload` for prompt templates, open `/model` to reload `models.json`, and restart Pi if agent definitions or skills changed. If branches diverge, reconcile the commits instead of forcing a push.
 
 `models.json` caps large-context Anthropic models at 360K tokens. A new model needs its own entry under `modelOverrides`. Never put API keys in this file; use `/login` or environment variables.
 

@@ -1,0 +1,112 @@
+#!/bin/bash
+# Runs pr-watch.sh against a fake gh. No network.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd -P)
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+export PR_WATCH_STATE=$t/state FAKE=$t PATH=$t/bin:$PATH
+mkdir "$t/bin"
+cat > "$t/bin/gh" <<'EOF'
+#!/bin/bash
+[ ! -e "$FAKE/fail" ] || { echo "HTTP 401" >&2; exit 1; }
+cat "$FAKE/pr.json"
+[ ! -e "$FAKE/next.json" ] || mv "$FAKE/next.json" "$FAKE/pr.json"
+EOF
+chmod +x "$t/bin/gh"
+sha() { printf "%040d" "$1"; }
+pr='o/r#1'
+watch() { "$here/pr-watch.sh" "$@"; }
+look() { watch wait --interval 0 --settle 0 --max-wait 0 "$@" "$pr"; }
+edit() { jq "$1" "$t/pr.json" > "$t/new" && mv "$t/new" "$t/pr.json"; }
+P=.data.repository.pullRequest
+count=0
+is() { # name, expected, actual
+  count=$((count + 1))
+  [ "$2" = "$3" ] || { printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3"; exit 1; }
+}
+keys() { jq -r '[.events[].key] | join(" ")'; }
+handle() { watch ack "$(jq -r .batch)"; }
+
+jq -n --arg head "$(sha 1)" '
+def c($id; $who; $body): {databaseId: $id, url: "u\($id)", body: $body, lastEditedAt: null, author: {login: $who}};
+def th($resolved; $cs): {isResolved: $resolved, path: "a.rs", line: 3, first: {nodes: [$cs[0]]}, comments: {nodes: $cs}};
+{data: {viewer: {login: "me"}, repository: {pullRequest: {
+  url: "u", title: "T", state: "OPEN", closedAt: null, isDraft: false, mergeable: "MERGEABLE", headRefOid: $head,
+  headRefName: "b", baseRefName: "main",
+  reviews: {totalCount: 2, nodes: [
+    (c(1; "bot"; "summary of this head") + {state: "COMMENTED", commit: {oid: $head}}),
+    (c(2; "me"; "") + {state: "COMMENTED", commit: {oid: $head}})]},
+  comments: {totalCount: 1, nodes: [c(3; "bot"; "old general")]},
+  reviewThreads: {totalCount: 4, nodes: [
+    th(false; [c(10; "bot"; "answered"), c(11; "me"; "fixed")]),
+    th(false; [c(12; "bot"; "asked"), c(13; "me"; "fixed"), c(14; "bot"; "not fixed")]),
+    th(false; [c(15; "bot"; "unanswered")]),
+    th(true; [c(16; "bot"; "resolved")])]},
+  commits: {nodes: [{commit: {messageHeadline: "m", statusCheckRollup: {contexts: {totalCount: 1, nodes: [
+    {__typename: "CheckRun", databaseId: 50, name: "ci", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "d"}]}}}}]}
+}}}}' > "$t/pr.json"
+
+out=$(look)
+is 'first look keeps open feedback, including a follow-up after our reply' 'review:1 thread:14 thread:15' "$(keys <<<"$out")"
+is 'first look counts what it skipped' 6 "$(jq '.first_look.skipped_comments' <<<"$out")"
+is 'a reply targets the first comment in the thread' 12 "$(jq '.events[] | select(.id == 14).reply_to' <<<"$out")"
+is 'the saved report is what was printed' "$out" "$(cat "$(jq -r .file <<<"$out")")"
+again=$(look)
+is 'unhandled changes are reported again' 'review:1 thread:14 thread:15' "$(keys <<<"$again")"
+is 'an unchanged report keeps its name' "$(jq -r .batch <<<"$out")" "$(jq -r .batch <<<"$again")"
+handle <<<"$again"
+is 'handled changes stay quiet' timeout "$(look | jq -r .status)"
+
+edit "$P.reviewThreads.nodes[0].comments.nodes += [{databaseId: 17, url: \"u\", body: \"mine\", lastEditedAt: null, author: {login: \"me\"}}] | $P.headRefOid = \"$(sha 2)\""
+watch mine "$pr" thread:17 "commit:$(sha 2)" "checks:x" 2>/dev/null && is 'bad keys are refused' refused accepted
+is 'a refused call records nothing' "commit:$(sha 2) checks:$(sha 2):1 thread:17" "$(look | keys)"
+watch mine "$pr" thread:17 "commit:$(sha 2)"
+out=$(look)
+is 'our own commit and reply are ignored' "checks:$(sha 2):1" "$(keys <<<"$out")"
+handle <<<"$out"
+
+edit "$P.comments.nodes += [{databaseId: 18, url: \"u\", body: \"from the user\", lastEditedAt: null, author: {login: \"me\"}}]"
+out=$(look)
+is 'a comment from the shared account still counts' comment:18 "$(keys <<<"$out")"
+handle <<<"$out"
+edit "$P.comments.nodes[-1].lastEditedAt = \"T2\""
+out=$(look); is 'an edit is a change' comment:18@T2 "$(keys <<<"$out")"; handle <<<"$out"
+
+edit "$P.comments.nodes += [{databaseId: 21, url: \"u\", body: \"x\", lastEditedAt: null, author: {login: \"bot\"}}]"
+is 'changes outside --only are quiet' timeout "$(look --only failures,conflicts | jq -r .status)"
+out=$(look --only comments)
+is 'and are kept for a later run' comment:21 "$(keys <<<"$out")"
+handle <<<"$out"
+code=0; look --only typo 2>/dev/null || code=$?
+is 'an unknown --only value is refused' 3 "$code"
+is 'a URL names the same PR' timeout "$(watch wait --interval 0 --settle 0 --max-wait 0 https://github.com/o/r/pull/1#discussion_r5 | jq -r .status)"
+
+"$here/pr-watch.sh" wait --interval 1 --settle 0 "$pr" > /dev/null & pid=$!
+for _ in $(seq 50); do [ -s "$t/state/o/r/1.lock" ] && break; sleep 0.1; done
+code=0; look 2>/dev/null || code=$?
+is 'a second watcher on the PR is refused' 4 "$code"
+kill "$pid"; wait "$pid" 2>/dev/null || true
+is 'a stopped watcher removes its lock' gone "$([ -e "$t/state/o/r/1.lock" ] || echo gone)"
+echo 999999 > "$t/state/o/r/1.lock"
+is 'a stale lock is replaced' timeout "$(look | jq -r .status)"
+
+C="$P.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[0]"
+edit "$C.status = \"IN_PROGRESS\" | $C.conclusion = null"
+is 'a running check is quiet' timeout "$(look | jq -r .status)"
+edit "$C.status = \"COMPLETED\" | $C.conclusion = \"FAILURE\" | $P.mergeable = \"CONFLICTING\""
+out=$(look); is 'a failure and a conflict are changes' "conflict:$(sha 2) check:50:FAILURE" "$(keys <<<"$out")"; handle <<<"$out"
+
+edit "$P.comments.nodes += [{databaseId: 19, url: \"u\", body: \"one\", lastEditedAt: null, author: {login: \"bot\"}}]"
+jq "$P.comments.nodes += [{databaseId: 20, url: \"u\", body: \"two\", lastEditedAt: null, author: {login: \"bot\"}}]" "$t/pr.json" > "$t/next.json"
+out=$(look); is 'changes that arrive together are one report' 'comment:19 comment:20' "$(keys <<<"$out")"; handle <<<"$out"
+
+edit "$P.reviewThreads.totalCount = 101 | $P.state = \"MERGED\" | $P.closedAt = \"T3\""
+out=$(look --only failures)
+is 'a merge is a change, whatever --only says' state:MERGED:T3 "$(keys <<<"$out")"
+is 'unread threads are flagged' 'Only the last 100 review threads were read.' "$(jq -r '.warnings[0]' <<<"$out")"
+handle <<<"$out"
+is 'nothing left to watch' closed "$(look | jq -r .status)"
+
+touch "$t/fail"
+code=0; err=$(look 2>&1) || code=$?
+is 'a failed first read stops at once' '3 pr-watch: cannot read GitHub: HTTP 401' "$code $err"
+echo "ok, $count checks"
