@@ -113,11 +113,22 @@ edit "$C.status = \"COMPLETED\" | $C.conclusion = \"FAILURE\" | $P.mergeable = \
 out=$(look); is 'a failure and a conflict are changes' "conflict:main:$(sha 2):1 check:50:FAILURE" "$(keys <<<"$out")"; handle <<<"$out"
 
 N="$P.commits.nodes[0].commit.statusCheckRollup.contexts"
-edit "$N.nodes += [$N.nodes[0] | .databaseId = 51 | .conclusion = \"SUCCESS\"]"
+run() { echo "{databaseId: $1, workflowRun: {event: \"$2\", workflow: {databaseId: 7}}}"; }
+edit "$N.nodes[0].checkSuite = $(run 1 pull_request)"
+edit "$N.nodes += [$N.nodes[0] | .databaseId = 51 | .conclusion = \"SUCCESS\" | .checkSuite = $(run 2 pull_request)]"
 out=$(look); is 'a second pass on one commit is a change, without the superseded run' "checks:$(sha 2):51" "$(keys <<<"$out")"
 is 'counts skip the superseded run' '{"passed":1,"failed":0,"running":0}' "$(jq -c .checks <<<"$out")"
 handle <<<"$out"
-edit "$N.nodes += [$N.nodes[1] | .databaseId = 52]"
+cp "$t/pr.json" "$t/saved"
+for other in "$(run 2 pull_request)" "$(run 3 push)" null; do
+  edit "$N.nodes += [$N.nodes[1] | .databaseId = 60 | .conclusion = \"FAILURE\" | .checkSuite = $other]"
+  is 'a separate check with the same name still counts' check:60:FAILURE "$(look | keys)"
+  cp "$t/saved" "$t/pr.json"
+done
+edit "$N.nodes[0].checkSuite = null | $N.nodes[1].checkSuite = null"
+is 'without a workflow, both checks count' '{"passed":1,"failed":1,"running":0}' "$(look | jq -c .checks)"
+cp "$t/saved" "$t/pr.json"
+edit "$N.nodes += [$N.nodes[1] | .databaseId = 52 | .checkSuite = $(run 4 pull_request)]"
 edit "$N.totalCount = 101"
 is 'a pass is not claimed when checks are unread' timeout "$(look | jq -r .status)"
 edit "$N.totalCount = 1 | $N.nodes[2].conclusion = \"STALE\""
@@ -125,6 +136,13 @@ out=$(look); is 'a stale check is not a pass' "check:52:STALE" "$(keys <<<"$out"
 
 edit "$P.mergeable = \"UNKNOWN\""
 is 'a handled conflict stays quiet while GitHub recalculates' timeout "$(look | jq -r .status)"
+cp "$t/pr.json" "$t/saved"; cp "$t/state/o/r/1.last" "$t/last"
+edit "$P.headRefOid = \"$(sha 3)\""
+is 'an old conflict is not carried to a new commit' "commit:$(sha 3)" "$(look --only conflicts,commits | keys)"
+cp "$t/last" "$t/state/o/r/1.last"; cp "$t/saved" "$t/pr.json"
+edit "$P.baseRefName = \"dev\""
+is 'or to a new base' base:dev:1 "$(look --only conflicts,base | keys)"
+cp "$t/last" "$t/state/o/r/1.last"; cp "$t/saved" "$t/pr.json"
 edit "$P.mergeable = \"MERGEABLE\""; look > /dev/null
 edit "$P.mergeable = \"CONFLICTING\""
 out=$(look); is 'a conflict that returns is a change' "conflict:main:$(sha 2):2" "$(keys <<<"$out")"; handle <<<"$out"

@@ -30,7 +30,7 @@ query='query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,na
   reviewThreads(last:100){totalCount nodes{isResolved path line first:comments(first:1){nodes{databaseId}}
     comments(last:30){nodes{state databaseId url body lastEditedAt author{login}}}}}
   commits(last:1){nodes{commit{messageHeadline statusCheckRollup{contexts(first:100){totalCount nodes{__typename
-    ... on CheckRun{databaseId name status conclusion completedAt detailsUrl checkSuite{workflowRun{event workflow{name}}}}
+    ... on CheckRun{databaseId name status conclusion completedAt detailsUrl checkSuite{databaseId workflowRun{event workflow{databaseId}}}}
     ... on StatusContext{id context state targetUrl}}}}}}}
 }}}'
 
@@ -42,17 +42,20 @@ def key($t): "\($t):\(.databaseId)" + (if .lastEditedAt then "@\(.lastEditedAt)"
 def failed: IN("SUCCESS","NEUTRAL","SKIPPED") | not;
 def nth($n): if $n > 0 then ":\($n)" else "" end;
 .data.viewer.login as $me | .data.repository.pullRequest | . as $p
-# GitHub keeps superseded runs of a check. Only the newest counts.
-| [[.commits.nodes[].commit.statusCheckRollup.contexts.nodes[]?]
-   | group_by([.__typename, .name, .context, .checkSuite.workflowRun.workflow.name, .checkSuite.workflowRun.event])[] | max_by(.databaseId)
+# GitHub keeps superseded runs. Drop a check only if a newer run of the same workflow
+# and event has it too. Other checks that share a name are separate, so keep them all.
+| [.commits.nodes[].commit.statusCheckRollup.contexts.nodes[]?] as $all
+| [$all[] | . as $c
+   | select(any($all[]; $c.checkSuite.workflowRun != null and .name == $c.name
+       and .checkSuite.workflowRun == $c.checkSuite.workflowRun and .checkSuite.databaseId > $c.checkSuite.databaseId) | not)
    | if .__typename == "CheckRun"
      then {id: "\(.databaseId)\(if .completedAt then "@\(.completedAt)" else "" end)", name, url: .detailsUrl, done: (.status == "COMPLETED"), result: .conclusion}
      else {id, name: .context, url: .targetUrl, done: (.state | IN("PENDING","EXPECTED") | not), result: .state} end] as $checks
 | any(.commits.nodes[].commit.statusCheckRollup; (.contexts.totalCount // 0) > 100) as $unread
 # Base and conflict can return to an earlier value, so number each change of them.
 | ($last[0] // {}) as $was
-| {base: .baseRefName, base_n: (($was.base_n // 0) + (if ($was.base // .baseRefName) != .baseRefName then 1 else 0 end)),
-   conflict: (if .mergeable == "UNKNOWN" then $was.conflict // false else .mergeable == "CONFLICTING" end)}
+| {head: .headRefOid, base: .baseRefName, base_n: (($was.base_n // 0) + (if ($was.base // .baseRefName) != .baseRefName then 1 else 0 end)),
+   conflict: (if .mergeable == "UNKNOWN" then $was.conflict == true and $was.head == .headRefOid and $was.base == .baseRefName else .mergeable == "CONFLICTING" end)}
 | .conflict_n = (($was.conflict_n // 0) + (if .conflict and $was.conflict == false then 1 else 0 end)) | . as $now | $p
 | {pr: $pr, title, url, head: .headRefOid, branch: .headRefName, base: .baseRefName, state, draft: .isDraft,
    mergeable, open: (.state == "OPEN"), last: $now,
