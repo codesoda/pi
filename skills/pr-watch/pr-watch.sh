@@ -197,9 +197,14 @@ mine() {
 }
 
 command=${1:-}; [ $# -eq 0 ] || shift
-case $command in
-  wait) wait_for_change "$@" ;;
-  ack) ack "$@" ;;
-  mine) mine "$@" ;;
-  *) usage ;;
-esac
+# Bash reads a script as it runs. Exit inside this block, which is read in full
+# first, so that an update to this file cannot break a watcher that is waiting.
+{
+  case $command in
+    wait) wait_for_change "$@" ;;
+    ack) ack "$@" ;;
+    mine) mine "$@" ;;
+    *) usage ;;
+  esac
+  exit
+}
