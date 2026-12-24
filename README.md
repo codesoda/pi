@@ -60,6 +60,33 @@ cp -n extensions/aislop.ts ~/.pi/agent/extensions/
 
 The [pr-watch](skills/pr-watch/SKILL.md) skill watches a GitHub PR in the background, with one `pr-watcher` agent per PR. A script checks GitHub once a minute without using a model. When something changes, the watcher reports it and ends. The main agent handles the report and starts a new watcher, until the PR is merged or closed. It needs `gh`, `jq` and `git`. Test it with `skills/pr-watch/test.sh`.
 
+## Project cleanup
+
+Run `~/projects/pi/scripts/clean.sh` from `~/projects` or from a single project. It scans from the current directory, not from the Pi checkout. It runs on macOS and Linux with Bash and standard system tools. The Git audit also needs Git with `worktree list --porcelain -z` support.
+
+```sh
+~/projects/pi/scripts/clean.sh                 # report local Cargo debug artifacts
+~/projects/pi/scripts/clean.sh --node          # also report node_modules
+~/projects/pi/scripts/clean.sh --audit         # include Git, temp space, and private paths
+~/projects/pi/scripts/clean.sh --apply         # remove only the local debug artifacts
+~/projects/pi/scripts/clean.sh --node --apply  # also remove node_modules
+```
+
+Review the report and stop builds and package installs before using `--apply`. It only scans the current tree and acts on `target/debug` beside `Cargo.toml` and, with `--node`, `node_modules` beside `package.json`. It does not run `cargo clean`, follow symlinked directories, or remove release outputs. The sizes are measured before cleanup, not a promise of space reclaimed. If the project scan cannot read a directory, a report shows partial results and exits with status 1, and `--apply` removes nothing. If only the contents of one candidate are unreadable, the script skips that candidate.
+
+The audit never removes branches, worktrees, temporary files, or external caches. Git results use locally cached remote refs, without fetching. A missing upstream is not proof that a branch is safe to remove. Worktree sizes can include ignored build output, so do not add them to the cleanup total.
+
+For machine-specific paths, create `$XDG_CONFIG_HOME/pi-clean/.clean.env` (default: `~/.config/pi-clean/.clean.env`). This file stays out of the checkout. Set `CLEAN_ENV` to an absolute file path to use a different config. The script sources it as Bash code; only use a config you trust. It does not load a config from the scanned directory.
+
+```bash
+# Report the size of this external directory; never clean it with --apply.
+clean_audit_path 'Build cache' "$HOME/.cache/my-build-runner"
+# Also discover Git repositories under this root during --audit.
+clean_audit_root "$HOME/other-projects"
+```
+
+Run `bash scripts/test-clean.sh` to test cleanup on disposable fixtures.
+
 ## Sync
 
 From `~/projects/pi`, run `git pull --ff-only` before editing. Edits through any linked Pi path change this checkout. Review `git status` and `git diff`, then add the intended files, commit and push. On the other machine, run `git pull --ff-only`. Use `/reload` for prompt templates, open `/model` to reload `models.json`, and restart Pi if agent definitions or skills changed. If branches diverge, reconcile the commits instead of forcing a push.
