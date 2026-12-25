@@ -5,18 +5,6 @@
         "supportsMessageThreads": false
       },
       "modelOverrides": {
-        "claude-sonnet-5-5": {
-          "contextWindow": 360000
-        },
-        "claude-sonnet-5-6": {
-          "contextWindow": 360000
-        },
-        "claude-opus-5-5": {
-          "contextWindow": 360000
-        },
-        "claude-opus-5-6": {
-          "contextWindow": 360000
-        },
         "claude-fable-5": {
           "contextWindow": 360000
         },
@@ -26,29 +14,41 @@
         "claude-fable-5-2": {
           "contextWindow": 360000
         },
-        "claude-opus-5": {
-          "contextWindow": 360000
-        },
-        "claude-sonnet-5": {
-          "contextWindow": 360000
+        "claude-haiku-4-5": {
+          "contextWindow": 200000
         },
         "claude-haiku-5-5": {
-          "contextWindow": 360000
-        },
-        "claude-opus-4-8": {
-          "contextWindow": 360000
-        },
-        "claude-opus-4-7": {
           "contextWindow": 360000
         },
         "claude-opus-4-6": {
           "contextWindow": 360000
         },
+        "claude-opus-4-7": {
+          "contextWindow": 360000
+        },
+        "claude-opus-4-8": {
+          "contextWindow": 360000
+        },
+        "claude-opus-5": {
+          "contextWindow": 360000
+        },
+        "claude-opus-5-5": {
+          "contextWindow": 360000
+        },
+        "claude-opus-5-6": {
+          "contextWindow": 360000
+        },
         "claude-sonnet-4-6": {
           "contextWindow": 360000
         },
-        "claude-haiku-4-5": {
-          "contextWindow": 200000
+        "claude-sonnet-5": {
+          "contextWindow": 360000
+        },
+        "claude-sonnet-5-5": {
+          "contextWindow": 360000
+        },
+        "claude-sonnet-5-6": {
+          "contextWindow": 360000
         }
       }
     },
@@ -106,7 +106,8 @@
           "contextWindow": 272000,
           "id": "auto",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams",
@@ -116,7 +117,8 @@
           "contextWindow": 500000,
           "id": "gpt-6.1-sol",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · GPT-6.1 Sol",
@@ -135,7 +137,8 @@
           "contextWindow": 272000,
           "id": "gpt-6-sol",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · GPT-6 Sol",
@@ -154,7 +157,8 @@
           "contextWindow": 272000,
           "id": "gpt-6-luna",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · GPT-6 Luna",
@@ -173,7 +177,8 @@
           "contextWindow": 272000,
           "id": "gpt-6-astra",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · GPT-6 Astra",
@@ -192,7 +197,8 @@
           "contextWindow": 1000000,
           "id": "claude-fable-5-1",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Fable 5.1",
@@ -211,7 +217,8 @@
           "contextWindow": 1000000,
           "id": "claude-fable-5",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Fable 5",
@@ -228,28 +235,10 @@
         },
         {
           "contextWindow": 1000000,
-          "id": "claude-opus-5-5",
-          "input": [
-            "text"
-          ],
-          "maxTokens": 128000,
-          "name": "Seams · Claude Opus 5.5",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "high": "high",
-            "low": "low",
-            "max": "max",
-            "medium": "medium",
-            "minimal": null,
-            "off": null,
-            "xhigh": "xhigh"
-          }
-        },
-        {
-          "contextWindow": 1000000,
           "id": "claude-opus-5-6",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Opus 5.6",
@@ -266,9 +255,30 @@
         },
         {
           "contextWindow": 1000000,
+          "id": "claude-opus-5-5",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Seams · Claude Opus 5.5",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "contextWindow": 1000000,
           "id": "claude-opus-5",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Opus 5",
@@ -287,7 +297,8 @@
           "contextWindow": 1000000,
           "id": "claude-opus-4-8",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Opus 4.8",
@@ -306,7 +317,8 @@
           "contextWindow": 1000000,
           "id": "claude-opus-4-7",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Opus 4.7",
@@ -325,7 +337,8 @@
           "contextWindow": 1000000,
           "id": "claude-opus-4-6",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Opus 4.6",
@@ -344,7 +357,8 @@
           "contextWindow": 200000,
           "id": "claude-opus-4-5-20251101",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 64000,
           "name": "Seams · Claude Opus 4.5",
@@ -361,28 +375,10 @@
         },
         {
           "contextWindow": 1000000,
-          "id": "claude-sonnet-5-5",
-          "input": [
-            "text"
-          ],
-          "maxTokens": 128000,
-          "name": "Seams · Claude Sonnet 5.5",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "high": "high",
-            "low": "low",
-            "max": "max",
-            "medium": "medium",
-            "minimal": null,
-            "off": null,
-            "xhigh": "xhigh"
-          }
-        },
-        {
-          "contextWindow": 1000000,
           "id": "claude-sonnet-5-6",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Sonnet 5.6",
@@ -399,9 +395,30 @@
         },
         {
           "contextWindow": 1000000,
+          "id": "claude-sonnet-5-5",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Seams · Claude Sonnet 5.5",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "contextWindow": 1000000,
           "id": "claude-sonnet-5",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Sonnet 5",
@@ -420,7 +437,8 @@
           "contextWindow": 1000000,
           "id": "claude-sonnet-4-6",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Sonnet 4.6",
@@ -439,7 +457,8 @@
           "contextWindow": 1000000,
           "id": "claude-haiku-5-5",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
           "name": "Seams · Claude Haiku 5.5",
@@ -456,12 +475,73 @@
         },
         {
           "contextWindow": 1000000,
-          "id": "claude-haiku-5-6",
+          "id": "claude-fable-5-2",
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "maxTokens": 128000,
-          "name": "Seams · Claude Haiku 5.6",
+          "name": "Seams · claude-fable-5-2 (unreviewed)",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "contextWindow": 272000,
+          "id": "gpt-6.2-astra",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Seams · gpt-6.2-astra (unreviewed)",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "contextWindow": 500000,
+          "id": "gpt-6.2-sol",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Seams · gpt-6.2-sol (unreviewed)",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "high": "high",
+            "low": "low",
+            "max": "max",
+            "medium": "medium",
+            "minimal": null,
+            "off": null,
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "contextWindow": 272000,
+          "id": "gpt-6.3-astra",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Seams · gpt-6.3-astra (unreviewed)",
           "reasoning": true,
           "thinkingLevelMap": {
             "high": "high",
